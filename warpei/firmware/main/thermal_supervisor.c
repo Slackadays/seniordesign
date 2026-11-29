@@ -72,7 +72,14 @@ static void sensor_task(void *arg)
             emc2101_set_duty_pct(&s_fan, duty);
             uint16_t rpm; if (emc2101_read_rpm(&s_fan, &rpm) == 0) s_fan_rpm = rpm;
         }
-        if (++n % 10 == 0) {                       /* TEMPERATURE every 1 s */
+        /* TEMPERATURE every 1 s with a real sensor. In bench mode the value is
+         * a constant, so report it every CONFIG_WARPEI_BENCH_TEMPERATURE_PERIOD_S
+         * seconds instead of flooding the monitor (0 disables it entirely). */
+        uint32_t period_ticks = 10;
+#if CONFIG_WARPEI_BENCH_NO_SENSOR
+        if (s_bench_fake) period_ticks = (uint32_t)CONFIG_WARPEI_BENCH_TEMPERATURE_PERIOD_S * 10u;
+#endif
+        if (period_ticks && ++n % period_ticks == 0) {
             int32_t f[4] = { s_last_obj, s_last_amb, duty, s_bench_fake ? 0xFFFF : s_fan_rpm };
             link_send(WP_MSG_TEMPERATURE, f, 4);
         }
