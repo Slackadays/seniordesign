@@ -33,7 +33,8 @@
     {"id": 127, "name": "ACK",             "direction": "both", "fields": [["acked_id", "u8"]]}
   ],
   "enums": {
-    "button_command": {"POWER_SHORT": 1, "POWER_LONG": 2, "CALIBRATE_LONG": 3, "FLIP_SHORT": 4},
+    "button_command": {"POWER_SHORT": 1, "POWER_LONG": 2, "CALIBRATE_LONG": 3, "FLIP_SHORT": 4,
+                       "CALIBRATE_SHORT": 5, "FLIP_LONG": 6},
     "fw_state": {"BOOTING": 0, "OFF": 1, "ON": 2, "CALIBRATING": 3, "OVER_TEMPERATURE": 4, "FAULT": 5},
     "app_state": {"BOOTING": 0, "NO_SOURCE": 1, "PASSTHROUGH": 2, "WARPED": 3, "CALIBRATING": 4, "ERROR": 5},
     "fault_code": {"NONE": 0, "OVER_TEMPERATURE": 1, "SENSOR": 2},

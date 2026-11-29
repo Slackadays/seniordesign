@@ -8,6 +8,12 @@ the link as up, and lets you fake the SBC's replies from the keyboard.
     python tools/link_monitor.py /dev/cu.usbserial-XXXX # macOS
     python tools/link_monitor.py COM5                   # Windows
 
+Options:
+    -q, --quiet          hide HEARTBEAT and TEMPERATURE lines (demo view:
+                         only buttons, faults, brightness, calibration)
+    --hide NAME[,NAME]   hide specific messages, e.g. --hide TEMPERATURE
+    --show NAME[,NAME]   show only these messages
+
 Keys (press Enter after each):
     1..5   set the app state reported in HEARTBEAT_REPLY
            (1 NO_SOURCE, 2 PASSTHROUGH, 3 WARPED, 4 CALIBRATING, 5 ERROR)
@@ -18,6 +24,7 @@ Keys (press Enter after each):
 
 from __future__ import annotations
 
+import argparse
 import sys
 import threading
 import time
@@ -44,20 +51,43 @@ def describe(msg) -> str:
     return f"{msg.name:<16} {v}"
 
 
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("port", help="serial port of the control board")
+    parser.add_argument("-q", "--quiet", action="store_true",
+                        help="hide HEARTBEAT and TEMPERATURE (demo view)")
+    parser.add_argument("--hide", default="", help="comma-separated message names to hide")
+    parser.add_argument("--show", default="", help="comma-separated message names to show (all others hidden)")
+    return parser.parse_args(argv[1:])
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 2:
         print(__doc__)
         return 2
-    port = open_serial(argv[1])
+    args = parse_args(argv)
+    hidden = {n.strip().upper() for n in args.hide.split(",") if n.strip()}
+    if args.quiet:
+        hidden |= {"HEARTBEAT", "TEMPERATURE"}
+    only = {n.strip().upper() for n in args.show.split(",") if n.strip()}
+    known = set(P.BY_NAME)
+    for n in (hidden | only) - known:
+        print(f"warning: unknown message name {n}; known: {', '.join(sorted(known))}")
+
+    port = open_serial(args.port)
     t0 = time.monotonic()
 
     def on_message(msg):
-        print(f"[{time.monotonic() - t0:8.3f}] <- {describe(msg)}", flush=True)
+        if msg.name in hidden or (only and msg.name not in only):
+            return
+        mark = "*** " if msg.id == P.MSG_BUTTON else ""
+        print(f"[{time.monotonic() - t0:8.3f}] <- {mark}{describe(msg)}", flush=True)
 
     link = UartLink(port, on_message)
     link.app_state = P.AppState.PASSTHROUGH
     link.start()
-    print(f"listening on {argv[1]} at {P.BAUD} baud; waiting for heartbeat (1 per second)")
+    what = "buttons, faults, brightness and calibration only" if args.quiet else "every frame"
+    print(f"listening on {args.port} at {P.BAUD} baud; showing {what}; waiting for heartbeat (1 per second)")
 
     def status():
         last = None

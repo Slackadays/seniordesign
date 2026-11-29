@@ -2,3 +2,4 @@
 # Lets the control PCB run with no MLX90614 attached. Never flash this onto
 # the assembled projector.
 CONFIG_WARPEI_BENCH_NO_SENSOR=y
+CONFIG_WARPEI_BENCH_TEMPERATURE_PERIOD_S=10

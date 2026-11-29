@@ -84,7 +84,11 @@ static uint8_t button_command_code(uint8_t button, btn_press_t press)
     if (button == BTN_POWER     && press == BTN_PRESS_LONG)  return WP_BUTTON_COMMAND_POWER_LONG;
     if (button == BTN_CALIBRATE && press == BTN_PRESS_LONG)  return WP_BUTTON_COMMAND_CALIBRATE_LONG;
     if (button == BTN_FLIP      && press == BTN_PRESS_SHORT) return WP_BUTTON_COMMAND_FLIP_SHORT;
-    return 0;                                   /* combinations with no meaning are not reported */
+    /* These two do nothing in the state machine but are still reported, so a
+     * bench monitor shows every classified press (Report 7.2.6, Table 7.2.1). */
+    if (button == BTN_CALIBRATE && press == BTN_PRESS_SHORT) return WP_BUTTON_COMMAND_CALIBRATE_SHORT;
+    if (button == BTN_FLIP      && press == BTN_PRESS_LONG)  return WP_BUTTON_COMMAND_FLIP_LONG;
+    return 0;
 }
 
 static uint32_t s_blink_phase;

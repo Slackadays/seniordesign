@@ -10,4 +10,14 @@ config WARPEI_BENCH_NO_SENSOR
         Every TEMPERATURE message carries fan_rpm = 0xFFFF as a marker.
         Leave this off for any build that drives the real LED heatsink.
 
+config WARPEI_BENCH_TEMPERATURE_PERIOD_S
+    int "Bench mode: seconds between TEMPERATURE messages (0 = never)"
+    depends on WARPEI_BENCH_NO_SENSOR
+    range 0 3600
+    default 10
+    help
+        With the sensor faked the reading never changes, so sending it every
+        second only clutters the link monitor. Applies only when the probe
+        failed and bench mode took over; a real sensor always reports at 1 Hz.
+
 endmenu
