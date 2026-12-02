@@ -26,9 +26,10 @@ PANEL_HEIGHT = 2560
 # OpenCV convention: (circles per row, number of rows).
 PATTERN_SIZE = (4, 11)
 
-# Fraction of each panel dimension the grid may occupy. Keeps circles away
-# from the edges, where the curved surface distorts and defocuses the most.
-FILL_FRACTION = 0.80
+# Fraction of each panel dimension the grid may occupy. The footprint that is
+# fitted inside this fraction is the union of the fitted grid and the shifted
+# verification grid, circles included, so both always fit on the panel.
+FILL_FRACTION = 0.95
 
 # Circle radius as a fraction of the grid unit. Nearest neighbours sit
 # 1.41 units apart, so 0.30 leaves a clear gap between circles.
@@ -38,18 +39,34 @@ RADIUS_FRACTION = 0.30
 VERIFY_OFFSET = (0.5, 0.5)
 
 
+def is_landscape(width: int, height: int) -> bool:
+    """A landscape panel gets the grid turned 90 degrees so it fills the width."""
+    return width > height
+
+
+def _span_units(pattern_size: tuple[int, int], landscape: bool) -> tuple[float, float]:
+    """Grid extent in units along panel x and y, centre to centre."""
+    cols, rows = pattern_size
+    across = 2 * (cols - 1) + 1   # the staggered direction, including the stagger
+    down = rows - 1
+    return (down, across) if landscape else (across, down)
+
+
 def grid_unit(width: int = PANEL_WIDTH, height: int = PANEL_HEIGHT,
               pattern_size: tuple[int, int] = PATTERN_SIZE,
               fill: float = FILL_FRACTION) -> float:
     """Return the grid unit in panel pixels.
 
     In an asymmetric grid, circles in a row are 2 units apart, odd rows are
-    shifted by 1 unit, and rows are 1 unit apart.
+    shifted by 1 unit, and rows are 1 unit apart. The unit is chosen so that
+    the fitted grid and the verification grid (shifted by VERIFY_OFFSET),
+    with their circles, together occupy at most `fill` of each dimension.
     """
-    cols, rows = pattern_size
-    span_x = 2 * (cols - 1) + 1   # units across, including the stagger
-    span_y = rows - 1             # units down
-    return min(fill * width / span_x, fill * height / span_y)
+    span_x, span_y = _span_units(pattern_size, is_landscape(width, height))
+    extra = 2 * RADIUS_FRACTION
+    need_x = span_x + abs(VERIFY_OFFSET[0]) + extra
+    need_y = span_y + abs(VERIFY_OFFSET[1]) + extra
+    return min(fill * width / need_x, fill * height / need_y)
 
 
 def grid_points(width: int = PANEL_WIDTH, height: int = PANEL_HEIGHT,
@@ -59,20 +76,31 @@ def grid_points(width: int = PANEL_WIDTH, height: int = PANEL_HEIGHT,
     """Return the circle centres in panel pixels, shape (N, 2), float32.
 
     Order: row by row, left to right, same as findCirclesGrid.
-    offset shifts every centre by (dx, dy) grid units.
+    offset shifts every centre by (dx, dy) grid units. The union of the
+    unshifted grid and the VERIFY_OFFSET grid is centred on the panel.
+
+    On a landscape panel the grid is turned 90 degrees (rows run along x).
+    findCirclesGrid then reports the rows in the opposite order, so row 0 is
+    placed at the right-hand edge to keep grid_points()[i] matched to the
+    i-th detected centre.
     """
     cols, rows = pattern_size
+    landscape = is_landscape(width, height)
     unit = grid_unit(width, height, pattern_size, fill)
-    span_x = (2 * (cols - 1) + 1) * unit
-    span_y = (rows - 1) * unit
-    x0 = (width - span_x) / 2.0 + offset[0] * unit
-    y0 = (height - span_y) / 2.0 + offset[1] * unit
+    span_x, span_y = _span_units(pattern_size, landscape)
+    x0 = (width - (span_x + VERIFY_OFFSET[0]) * unit) / 2.0 + offset[0] * unit
+    y0 = (height - (span_y + VERIFY_OFFSET[1]) * unit) / 2.0 + offset[1] * unit
 
     points = []
     for row in range(rows):
         for col in range(cols):
-            x = x0 + (2 * col + row % 2) * unit
-            y = y0 + row * unit
+            along = (2 * col + row % 2) * unit      # staggered direction
+            if landscape:
+                x = x0 + (rows - 1 - row) * unit
+                y = y0 + along
+            else:
+                x = x0 + along
+                y = y0 + row * unit
             points.append((x, y))
     return np.array(points, dtype=np.float32)
 
